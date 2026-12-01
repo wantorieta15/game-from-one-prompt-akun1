@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snake — built from one prompt</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #070b14; width: 1080px; height: 1920px; overflow: hidden;
+         font-family: "DejaVu Sans Mono", monospace; color: #e2e8f0; }
+  .wrap { width: 1080px; height: 1920px; display: flex; flex-direction: column;
+          align-items: center; padding: 90px 60px 60px; }
+  .tag { font-size: 30px; letter-spacing: 6px; color: #f472b6; font-weight: bold; }
+  h1 { font-size: 110px; line-height: 1; margin: 18px 0 8px; color: #fff; letter-spacing: 4px; }
+  .sub { font-size: 32px; color: #94a3b8; margin-bottom: 50px; }
+  .hud { width: 900px; display: flex; justify-content: space-between; margin-bottom: 24px; }
+  .hud div { font-size: 44px; font-weight: bold; }
+  .hud .score { color: #4ade80; }
+  .hud .best { color: #fbbf24; }
+  #game { background: #0f172a; border: 4px solid #1e293b; border-radius: 24px;
+          box-shadow: 0 0 90px rgba(74, 222, 128, 0.25); }
+  .foot { margin-top: 44px; font-size: 30px; color: #64748b; text-align: center; line-height: 1.5; }
+  .foot b { color: #4ade80; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">BUILT FROM ONE PROMPT</div>
+  <h1>SNAKE</h1>
+  <div class="sub">the classic, in your browser</div>
+  <div class="hud">
+    <div class="score">SCORE <span id="score">0</span></div>
+    <div class="best">BEST <span id="best">0</span></div>
+  </div>
+  <canvas id="game" width="900" height="900"></canvas>
+  <div class="foot">green snake &middot; red food &middot; arrow keys to play<br><b>one prompt. one game. zero code typed by hand.</b></div>
+</div>
+<script>
+(function () {
+  // Deterministic Snake: seeded RNG, fixed-step engine, autoplay AI.
+  var COLS = 20, ROWS = 20, CELL = 45;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
+
+  var seed = 1337;
+  function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+
+  var snake, dir, food, score, best, alive, steps;
+  function reset() {
+    snake = [{x: 10, y: 10}, {x: 9, y: 10}, {x: 8, y: 10}];
+    dir = {x: 1, y: 0};
+    score = 0; alive = true; steps = 0;
+    placeFood();
+    draw();
+  }
+  function placeFood() {
+    var p;
+    do { p = {x: Math.floor(rnd() * COLS), y: Math.floor(rnd() * ROWS)}; }
+    while (snake.some(function (s) { return s.x === p.x && s.y === p.y; }));
+    food = p;
+  }
+  function cellFree(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
+    for (var i = 0; i < snake.length - 1; i++) {
+      if (snake[i].x === x && snake[i].y === y) return false;
+    }
+    return true;
+  }
+  // Greedy autoplay: head toward the food, never into a wall or the body.
+  function autoplay() {
+    var head = snake[0];
+    var opts = [{x: 1, y: 0}, {x: -1, y: 0}, {x: 0, y: 1}, {x: 0, y: -1}];
+    var bestDir = null, bestD = 1e9;
+    for (var i = 0; i < opts.length; i++) {
+      var d = opts[i];
+      if (d.x === -dir.x && d.y === -dir.y) continue; // no reversing
+      var nx = head.x + d.x, ny = head.y + d.y;
+      if (!cellFree(nx, ny)) continue;
+      var dist = Math.abs(nx - food.x) + Math.abs(ny - food.y);
+      if (dist < bestD) { bestD = dist; bestDir = d; }
+    }
+    if (bestDir) dir = bestDir;
+  }
+  function step() {
+    if (!alive) { reset(); return; }
+    autoplay();
+    steps++;
+    var head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+    if (!cellFree(head.x, head.y)) { alive = false; if (score > best) best = score; draw(); return; }
+    snake.unshift(head);
+    if (head.x === food.x && head.y === food.y) {
+      score++;
+      if (score > best) best = score;
+      placeFood();
+    } else {
+      snake.pop();
+    }
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+    draw();
+  }
+  function draw() {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 900, 900);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    for (var g = 1; g < COLS; g++) {
+      ctx.beginPath(); ctx.moveTo(g * CELL, 0); ctx.lineTo(g * CELL, 900); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, g * CELL); ctx.lineTo(900, g * CELL); ctx.stroke();
+    }
+    // food
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, CELL / 2 - 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL / 2 - 6, food.y * CELL + CELL / 2 - 6, 7, 0, Math.PI * 2);
+    ctx.fill();
+    // snake
+    for (var i = snake.length - 1; i >= 0; i--) {
+      var s = snake[i];
+      ctx.fillStyle = i === 0 ? '#4ade80' : '#16a34a';
+      var r = i === 0 ? 12 : 9;
+      ctx.beginPath();
+      ctx.roundRect(s.x * CELL + 3, s.y * CELL + 3, CELL - 6, CELL - 6, r);
+      ctx.fill();
+    }
+    if (i === 0 && !alive) {
+      ctx.fillStyle = 'rgba(239,68,68,0.9)';
+      ctx.font = 'bold 54px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('GAME OVER', 450, 450);
+    }
+  }
+  // Human controls: arrow keys / WASD.
+  document.addEventListener('keydown', function (e) {
+    var map = {ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1},
+               ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0},
+               w: {x: 0, y: -1}, s: {x: 0, y: 1}, a: {x: -1, y: 0}, d: {x: 1, y: 0}};
+    var d = map[e.key];
+    if (d && !(d.x === -dir.x && d.y === -dir.y)) dir = d;
+  });
+  best = 0;
+  reset();
+  window.__step = step;
+  window.__score = function () { return score; };
+})();
+</script>
+</body>
+</html>
